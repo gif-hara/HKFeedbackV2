@@ -23,6 +23,7 @@ namespace HKFeedbackV2.SourceGenerator
         private const string ResolverAttributeName = "HKFeedbackV2.FeedbackResolverAttribute";
         private const string EvaluatorAttributeName = "HKFeedbackV2.FeedbackEvaluatorAttribute";
         private const string ContainerName = "global::HKFeedbackV2.IContainer";
+        private const string ContainerKeyName = "global::HKFeedbackV2.ContainerKey";
         private const string EvaluatorName = "HKFeedbackV2.IEvaluator";
         private const string CancellationTokenName = "System.Threading.CancellationToken";
         private const string UniTaskName = "Cysharp.Threading.Tasks.UniTask";
@@ -461,6 +462,10 @@ namespace HKFeedbackV2.SourceGenerator
                 if (typeName == ContainerName)
                 {
                     writer.Line($"private global::HKFeedbackV2.IResolver<{typeName}> @{fieldName} = new global::HKFeedbackV2.Resolvers.DefaultContainer<{typeName}>();");
+                }
+                else if (typeName == ContainerKeyName)
+                {
+                    writer.Line($"private global::HKFeedbackV2.IResolver<{typeName}> @{fieldName} = new global::HKFeedbackV2.Resolvers.AnonymousKey();");
                 }
                 else if (IsDirectEvaluator(parameter.Type))
                 {

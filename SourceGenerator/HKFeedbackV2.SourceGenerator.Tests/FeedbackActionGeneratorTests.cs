@@ -26,7 +26,7 @@ namespace HKFeedbackV2.SourceGenerator.Tests
                 .ToImmutableArray<MetadataReference>();
 
         [Fact]
-        public async Task StaticActionResolvesArgumentsAndDefaultsToExecutionContainer()
+        public async Task StaticActionDefaultsToExecutionContainerAndAnonymousKey()
         {
             var assembly = Compile("""
                 using System.Threading;
@@ -37,19 +37,23 @@ namespace HKFeedbackV2.SourceGenerator.Tests
                     public static int Value;
                     public static string Message;
                     public static IContainer Context;
+                    public static ContainerKey Key;
                     public static CancellationToken Token;
                     public static IAction CreateAction() => new Effects.Actions.Run();
                     [FeedbackAction]
                     public static void Run(int value = 3, string message = "hello",
-                        IContainer context = null, CancellationToken token = default)
+                        IContainer context = null, CancellationToken token = default, ContainerKey key = null)
                     {
-                        Value = value; Message = message; Context = context; Token = token;
+                        Value = value; Message = message; Context = context; Token = token; Key = key;
                     }
                 }
                 """);
             var action = CreateAction(assembly, "Game.Effects+Actions+Run");
             var contextField = action.GetType().GetField("context", BindingFlags.NonPublic | BindingFlags.Instance)!;
             Assert.IsType<DefaultContainer<IContainer>>(contextField.GetValue(action));
+            var keyField = action.GetType().GetField("key", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            Assert.Equal(typeof(IResolver<ContainerKey>), keyField.FieldType);
+            Assert.IsType<AnonymousKey>(keyField.GetValue(action));
             var container = new Container();
             using var cancellation = new CancellationTokenSource();
             SetResolver(action, "value", new SerializeField<int>(42));
@@ -60,15 +64,19 @@ namespace HKFeedbackV2.SourceGenerator.Tests
             Assert.Equal(42, effects.GetField("Value")!.GetValue(null));
             Assert.Equal("hello", effects.GetField("Message")!.GetValue(null));
             Assert.Same(container, effects.GetField("Context")!.GetValue(null));
+            Assert.Same(ContainerKey.Anonymous, effects.GetField("Key")!.GetValue(null));
             Assert.Equal(cancellation.Token, effects.GetField("Token")!.GetValue(null));
-            Assert.Equal(new[] { "context", "message", "value" }, action.GetType().GetFields(BindingFlags.NonPublic | BindingFlags.Instance)
+            Assert.Equal(new[] { "context", "key", "message", "value" }, action.GetType().GetFields(BindingFlags.NonPublic | BindingFlags.Instance)
                 .Select(field => field.Name).OrderBy(name => name));
             Assert.True(action.GetType().IsDefined(typeof(SerializableAttribute)));
 
             var replacement = new Container();
+            var replacementKey = new ContainerKey();
             SetResolver(action, "context", new SerializeReference<IContainer>(replacement));
+            SetResolver(action, "key", new SerializeField<ContainerKey>(replacementKey));
             await action.InvokeAsync(container, cancellation.Token);
             Assert.Same(replacement, effects.GetField("Context")!.GetValue(null));
+            Assert.Same(replacementKey, effects.GetField("Key")!.GetValue(null));
         }
 
         [Theory]
