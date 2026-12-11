@@ -21,6 +21,7 @@
     <Compile Include="../../Assets/HKFeedbackV2/Runtime/IEvaluator.cs" Link="Runtime/IEvaluator.cs" />
     <Compile Include="../../Assets/HKFeedbackV2/Runtime/Container.cs" Link="Runtime/Container.cs" />
     <Compile Include="../../Assets/HKFeedbackV2/Runtime/FeedbackActionAttribute.cs" Link="Runtime/FeedbackActionAttribute.cs" />
+    <Compile Include="../../Assets/HKFeedbackV2/Runtime/FeedbackDefaultResolverAttribute.cs" Link="Runtime/FeedbackDefaultResolverAttribute.cs" />
     <Compile Include="../../Assets/HKFeedbackV2/Runtime/FeedbackResolverAttribute.cs" Link="Runtime/FeedbackResolverAttribute.cs" />
     <Compile Include="../../Assets/HKFeedbackV2/Runtime/FeedbackEvaluatorAttribute.cs" Link="Runtime/FeedbackEvaluatorAttribute.cs" />
     <Compile Include="../../Assets/HKFeedbackV2/Runtime/Evaluators/Constant.cs" Link="Runtime/Evaluators/Constant.cs" />

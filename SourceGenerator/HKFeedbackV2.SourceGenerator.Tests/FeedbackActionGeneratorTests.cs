@@ -79,6 +79,82 @@ namespace HKFeedbackV2.SourceGenerator.Tests
             Assert.Same(replacementKey, effects.GetField("Key")!.GetValue(null));
         }
 
+        [Fact]
+        public async Task DefaultResolverAttributeOverridesInferredDefaults()
+        {
+            var assembly = FeedbackGeneratorTestDriver.Compile("""
+                using System;
+                using HKFeedbackV2;
+                using HKFeedbackV2.Resolvers;
+
+                public static partial class Effects
+                {
+                    public static int Result;
+
+                    [Serializable]
+                    private sealed class FortyTwo : IResolver<int>
+                    {
+                        public int Resolve(IContainer container) => 42;
+                    }
+
+                    [FeedbackAction]
+                    private static void Run(
+                        [FeedbackDefaultResolver(typeof(AnonymousKey))] ContainerKey key,
+                        [FeedbackDefaultResolver(typeof(FortyTwo))] int amount = 7)
+                    {
+                        Result = key == ContainerKey.Anonymous ? amount : -1;
+                    }
+
+                    [FeedbackResolver, FeedbackEvaluator]
+                    private static bool Check([FeedbackDefaultResolver(typeof(FortyTwo))] int amount = 7)
+                        => amount == 42;
+                }
+                """);
+            var container = new Container();
+            var action = CreateAction(assembly, "Effects+Actions+Run");
+            await action.InvokeAsync(container, default);
+            var result = assembly.GetType("Effects")!.GetField("Result")!;
+            Assert.Equal(42, result.GetValue(null));
+            SetResolver(action, "amount", new SerializeField<int>(8));
+            await action.InvokeAsync(container, default);
+            Assert.Equal(8, result.GetValue(null));
+
+            var resolver = (IResolver<bool>)Activator.CreateInstance(assembly.GetType("Effects+Resolvers+Check")!)!;
+            var evaluator = (IEvaluator)Activator.CreateInstance(assembly.GetType("Effects+Evaluators+Check")!)!;
+            Assert.True(resolver.Resolve(container));
+            Assert.True(evaluator.Evaluate(container));
+        }
+
+        [Theory]
+        [InlineData("SerializeField<string>", "int", "must implement IResolver<int>")]
+        [InlineData("SerializeField<>", "int", "no open type parameters")]
+        [InlineData("NoDefaultConstructor", "int", "accessible parameterless constructor")]
+        [InlineData("SerializeField<IEvaluator>", "IEvaluator", "no generated resolver field")]
+        public void InvalidDefaultResolverReportsAnErrorOnTheAttribute(string resolverType, string parameterType, string message)
+        {
+            var generation = FeedbackGeneratorTestDriver.Run($$"""
+                using HKFeedbackV2;
+                using HKFeedbackV2.Resolvers;
+
+                public sealed class NoDefaultConstructor : IResolver<int>
+                {
+                    public NoDefaultConstructor(int value) { }
+                    public int Resolve(IContainer container) => 0;
+                }
+
+                public static partial class Effects
+                {
+                    [FeedbackAction]
+                    private static void Run([FeedbackDefaultResolver(typeof({{resolverType}}))] {{parameterType}} input) { }
+                }
+                """);
+            var diagnostic = Assert.Single(generation.Result.Diagnostics);
+            Assert.Equal("HKFSG018", diagnostic.Id);
+            Assert.Contains(message, diagnostic.GetMessage());
+            Assert.StartsWith("FeedbackDefaultResolver", diagnostic.Location.SourceTree!.GetText()
+                .ToString(diagnostic.Location.SourceSpan));
+        }
+
         [Theory]
         [InlineData("void", "return;")]
         [InlineData("UniTask", "return UniTask.CompletedTask;")]

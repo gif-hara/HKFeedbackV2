@@ -20,3 +20,4 @@ HKFSG014 | HKFeedbackV2.SourceGenerator | Error | Feedback evaluator must return
 HKFSG015 | HKFeedbackV2.SourceGenerator | Error | Duplicate evaluator class name
 HKFSG016 | HKFeedbackV2.SourceGenerator | Error | Unsupported evaluator parameter
 HKFSG017 | HKFeedbackV2.SourceGenerator | Error | Evaluator containing classes must be partial
+HKFSG018 | HKFeedbackV2.SourceGenerator | Error | Invalid default feedback resolver

@@ -22,6 +22,7 @@ namespace HKFeedbackV2.SourceGenerator
         private const string ActionAttributeName = "HKFeedbackV2.FeedbackActionAttribute";
         private const string ResolverAttributeName = "HKFeedbackV2.FeedbackResolverAttribute";
         private const string EvaluatorAttributeName = "HKFeedbackV2.FeedbackEvaluatorAttribute";
+        private const string DefaultResolverAttributeName = "HKFeedbackV2.FeedbackDefaultResolverAttribute";
         private const string ContainerName = "global::HKFeedbackV2.IContainer";
         private const string ContainerKeyName = "global::HKFeedbackV2.ContainerKey";
         private const string EvaluatorName = "HKFeedbackV2.IEvaluator";
@@ -80,6 +81,10 @@ namespace HKFeedbackV2.SourceGenerator
             "HKFSG017", "Feedback evaluator containing class must be partial",
             "Class '{0}' must be declared partial to generate nested evaluator classes");
 
+        private static readonly DiagnosticDescriptor InvalidDefaultResolver = Error(
+            "HKFSG018", "Invalid default feedback resolver",
+            "Cannot use FeedbackDefaultResolver on parameter '{0}': {1}");
+
         private static string AttributeName(FeedbackKind kind) => kind switch
         {
             FeedbackKind.Resolver => ResolverAttributeName,
@@ -114,12 +119,12 @@ namespace HKFeedbackV2.SourceGenerator
                 }).Where(static symbol => symbol != null)
                 .Select(static (symbol, _) => symbol!);
 
-            context.RegisterSourceOutput(symbols.Collect(),
-                (output, collectedSymbols) => Generate(output, collectedSymbols, kind));
+            context.RegisterSourceOutput(symbols.Collect().Combine(context.CompilationProvider),
+                (output, input) => Generate(output, input.Left, kind, input.Right));
         }
 
         private static void Generate(SourceProductionContext context,
-            ImmutableArray<ISymbol> symbols, FeedbackKind kind)
+            ImmutableArray<ISymbol> symbols, FeedbackKind kind, Compilation compilation)
         {
             var candidates = new List<FeedbackDefinition>();
             var seen = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
@@ -222,6 +227,8 @@ namespace HKFeedbackV2.SourceGenerator
                     context.ReportDiagnostic(Diagnostic.Create(DuplicateName, location, definition.FullName));
                     continue;
                 }
+                if (!ReadDefaultResolvers(context, compilation, definition)) continue;
+
                 candidates.Add(definition);
             }
 
@@ -260,6 +267,64 @@ namespace HKFeedbackV2.SourceGenerator
                     context.AddSource(hintName, SourceText.From(Render(owner, definitions, containerClassName), Encoding.UTF8));
                 }
             }
+        }
+
+        private static bool ReadDefaultResolvers(SourceProductionContext context, Compilation compilation,
+            FeedbackDefinition definition)
+        {
+            var valid = true;
+            var method = definition.Method;
+            foreach (var parameter in method.Parameters)
+            {
+                var attribute = parameter.GetAttributes().FirstOrDefault(a =>
+                    a.AttributeClass?.ToDisplayString() == DefaultResolverAttributeName);
+                if (attribute == null) continue;
+
+                var resolverType = attribute.ConstructorArguments.FirstOrDefault().Value as INamedTypeSymbol;
+                var reason = ValidateDefaultResolver(compilation, parameter, definition.Kind, resolverType);
+                if (reason == null)
+                {
+                    definition.AddDefaultResolver(parameter, resolverType!);
+                }
+                else
+                {
+                    var location = attribute.ApplicationSyntaxReference?.GetSyntax(context.CancellationToken).GetLocation()
+                        ?? parameter.Locations.FirstOrDefault();
+                    context.ReportDiagnostic(Diagnostic.Create(InvalidDefaultResolver, location, parameter.Name, reason));
+                    valid = false;
+                }
+            }
+            return valid;
+        }
+
+        private static string? ValidateDefaultResolver(Compilation compilation, IParameterSymbol parameter,
+            FeedbackKind kind, INamedTypeSymbol? resolverType)
+        {
+            if (IsInjected(parameter, kind) || IsDirectEvaluator(parameter.Type))
+            {
+                return "this parameter has no generated resolver field";
+            }
+            if (resolverType == null || resolverType.TypeKind != TypeKind.Class || resolverType.IsAbstract ||
+                resolverType.IsUnboundGenericType || !CanResolve(resolverType))
+            {
+                return "specify a concrete resolver class with no open type parameters";
+            }
+
+            var expectedType = compilation.GetTypeByMetadataName("HKFeedbackV2.IResolver`1")?.Construct(parameter.Type);
+            if (expectedType == null || compilation.ClassifyCommonConversion(resolverType, expectedType)
+                is not { IsImplicit: true, IsReference: true })
+            {
+                return $"'{resolverType.ToDisplayString()}' must implement IResolver<{parameter.Type.ToDisplayString()}>";
+            }
+
+            var owner = parameter.ContainingType;
+            if (!compilation.IsSymbolAccessibleWithin(resolverType, owner) ||
+                !resolverType.InstanceConstructors.Any(ctor => ctor.Parameters.Length == 0 &&
+                    compilation.IsSymbolAccessibleWithin(ctor, owner)))
+            {
+                return $"'{resolverType.ToDisplayString()}' must have an accessible parameterless constructor";
+            }
+            return null;
         }
 
         private static string? ValidateMethod(IMethodSymbol method, FeedbackKind kind)
@@ -459,7 +524,11 @@ namespace HKFeedbackV2.SourceGenerator
                 var fieldName = definition.ParameterFieldName(parameter);
                 RenderSerializeReferenceAttributes(writer);
                 writer.Line("[global::UnityEngine.InspectorName(" + SymbolDisplay.FormatLiteral(parameter.Name, true) + ")]");
-                if (typeName == ContainerName)
+                if (definition.GetDefaultResolver(parameter) is { } explicitResolver)
+                {
+                    writer.Line($"private global::HKFeedbackV2.IResolver<{typeName}> @{fieldName} = new {TypeName(explicitResolver)}();");
+                }
+                else if (typeName == ContainerName)
                 {
                     writer.Line($"private global::HKFeedbackV2.IResolver<{typeName}> @{fieldName} = new global::HKFeedbackV2.Resolvers.DefaultContainer<{typeName}>();");
                 }
@@ -577,6 +646,7 @@ namespace HKFeedbackV2.SourceGenerator
         private sealed class FeedbackDefinition
         {
             private readonly Dictionary<int, string> parameterFields = new Dictionary<int, string>();
+            private Dictionary<int, INamedTypeSymbol>? defaultResolvers;
 
             public IMethodSymbol Method { get; }
             public FeedbackKind Kind { get; }
@@ -625,6 +695,14 @@ namespace HKFeedbackV2.SourceGenerator
             }
 
             public string ParameterFieldName(IParameterSymbol parameter) => parameterFields[parameter.Ordinal];
+
+            public void AddDefaultResolver(IParameterSymbol parameter, INamedTypeSymbol resolverType) =>
+                (defaultResolvers ??= new Dictionary<int, INamedTypeSymbol>()).Add(parameter.Ordinal, resolverType);
+
+            public INamedTypeSymbol? GetDefaultResolver(IParameterSymbol parameter) =>
+                defaultResolvers != null && defaultResolvers.TryGetValue(parameter.Ordinal, out var resolverType)
+                    ? resolverType
+                    : null;
         }
 
         private sealed class SourceWriter
