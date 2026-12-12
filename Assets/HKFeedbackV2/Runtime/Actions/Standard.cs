@@ -124,6 +124,14 @@ namespace HKFeedbackV2
             await UniTask.WhenAll(actions.Select(action => action.InvokeAsync(container, cancellationToken)));
         }
 
+        [FeedbackAction]
+        public static async UniTask ScopedInvokeAsync(IContainer container, IAction[] actions, CancellationToken cancellationToken)
+        {
+            using var scope = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            await actions.InvokeAsync(container, scope.Token);
+            scope.Cancel();
+        }
+
         [Serializable]
         public sealed class SelectorElement
         {
