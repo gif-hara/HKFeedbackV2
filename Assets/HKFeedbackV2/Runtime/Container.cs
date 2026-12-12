@@ -48,10 +48,6 @@ namespace HKFeedbackV2
             if (objects.TryGetValue(t, out var keyedObjects))
             {
                 keyedObjects.Remove(key);
-                if (keyedObjects.Count == 0)
-                {
-                    objects.Remove(t);
-                }
             }
         }
 
