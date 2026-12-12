@@ -42,6 +42,19 @@ namespace HKFeedbackV2
             }
         }
 
+        public void Unregister<T>(ContainerKey key)
+        {
+            var t = typeof(T);
+            if (objects.TryGetValue(t, out var keyedObjects))
+            {
+                keyedObjects.Remove(key);
+                if (keyedObjects.Count == 0)
+                {
+                    objects.Remove(t);
+                }
+            }
+        }
+
         public T Resolve<T>(ContainerKey key)
         {
             if (TryResolve(key, out T value))
