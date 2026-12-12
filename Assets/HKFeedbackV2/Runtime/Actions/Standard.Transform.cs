@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace HKFeedbackV2
 {
     public static partial class Standard
@@ -11,40 +13,52 @@ namespace HKFeedbackV2
             }
 
             [FeedbackAction]
-            public static void SetPosition(UnityEngine.Transform transform, UnityEngine.Vector3 position)
+            public static void SetPosition(UnityEngine.Transform transform, Vector3 position)
             {
                 transform.position = position;
             }
 
             [FeedbackAction]
-            public static void SetLocalPosition(UnityEngine.Transform transform, UnityEngine.Vector3 localPosition)
+            public static void SetLocalPosition(UnityEngine.Transform transform, Vector3 localPosition)
             {
                 transform.localPosition = localPosition;
             }
 
             [FeedbackAction]
-            public static void SetRotation(UnityEngine.Transform transform, UnityEngine.Vector3 eulerAngles)
+            public static void SetRotation(UnityEngine.Transform transform, Quaternion rotation)
             {
-                transform.rotation = UnityEngine.Quaternion.Euler(eulerAngles);
+                transform.rotation = rotation;
             }
 
             [FeedbackAction]
-            public static void SetLocalRotation(UnityEngine.Transform transform, UnityEngine.Vector3 eulerAngles)
+            public static void SetLocalRotation(UnityEngine.Transform transform, Quaternion rotation)
             {
-                transform.localRotation = UnityEngine.Quaternion.Euler(eulerAngles);
+                transform.localRotation = rotation;
             }
 
             [FeedbackAction]
-            public static void SetLocalScale(UnityEngine.Transform transform, UnityEngine.Vector3 localScale)
+            public static void SetLocalScale(UnityEngine.Transform transform, Vector3 localScale)
             {
                 transform.localScale = localScale;
             }
 
             [FeedbackAction]
+            public static void SetPositionAndRotation(UnityEngine.Transform transform, Vector3 position, Quaternion rotation)
+            {
+                transform.SetPositionAndRotation(position, rotation);
+            }
+
+            [FeedbackAction]
+            public static void SetLocalPositionAndRotation(UnityEngine.Transform transform, Vector3 localPosition, Quaternion localRotation)
+            {
+                transform.SetLocalPositionAndRotation(localPosition, localRotation);
+            }
+
+            [FeedbackAction]
             public static void Translate(
                 UnityEngine.Transform transform,
-                UnityEngine.Vector3 translation,
-                UnityEngine.Space space = UnityEngine.Space.Self)
+                Vector3 translation,
+                Space space = Space.Self)
             {
                 transform.Translate(translation, space);
             }
@@ -52,8 +66,8 @@ namespace HKFeedbackV2
             [FeedbackAction]
             public static void Rotate(
                 UnityEngine.Transform transform,
-                UnityEngine.Vector3 eulerAngles,
-                UnityEngine.Space space = UnityEngine.Space.Self)
+                Vector3 eulerAngles,
+                Space space = Space.Self)
             {
                 transform.Rotate(eulerAngles, space);
             }
