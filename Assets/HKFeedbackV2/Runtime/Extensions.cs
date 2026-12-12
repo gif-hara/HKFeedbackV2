@@ -13,5 +13,10 @@ namespace HKFeedbackV2
                 await feedback.InvokeAsync(container, cancellationToken);
             }
         }
+
+        public static void Invoke(this IAction[] feedbacks, IContainer container, CancellationToken cancellationToken)
+        {
+            InvokeAsync(feedbacks, container, cancellationToken).Forget();
+        }
     }
 }
