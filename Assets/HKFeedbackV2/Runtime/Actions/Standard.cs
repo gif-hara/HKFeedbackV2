@@ -132,6 +132,12 @@ namespace HKFeedbackV2
             scope.Cancel();
         }
 
+        [FeedbackAction]
+        public static UniTask NeverAsync(CancellationToken cancellationToken)
+        {
+            return UniTask.Never(cancellationToken);
+        }
+
         [Serializable]
         public sealed class SelectorElement
         {
