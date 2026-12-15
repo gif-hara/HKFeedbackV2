@@ -16,7 +16,6 @@ namespace HKFeedbackV2.Editor
         public override VisualElement CreateInspectorGUI()
         {
             var actionFields = GetActionFields();
-            if (actionFields.Count == 0) return null;
 
             var root = new VisualElement();
             InspectorElement.FillDefaultInspector(root, serializedObject, this);
